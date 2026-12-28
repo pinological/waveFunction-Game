@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { bodyMaterial } from '../game/rig'
 import { geometries, materials } from './materials'
@@ -21,5 +22,8 @@ export function Warmup() {
     mesh.frustumCulled = false
     return mesh
   })], [])
+  // Once drawn and shadowed they have done their job; the compiled materials stay.
+  const frames = useRef(0)
+  useFrame(() => { if (frames.current < 12 && ++frames.current === 12) for (const m of specks) m.visible = false })
   return <>{specks.map((m) => <primitive key={m.uuid} object={m} dispose={null} />)}</>
 }

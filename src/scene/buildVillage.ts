@@ -15,6 +15,7 @@ import type { SettingName, ThemeName } from './themes'
 import { buildIsland, type Island } from './island'
 import { monastery } from './landmarks'
 import type { GeometryName, MaterialName } from './materials'
+import { brackets, dressWall, ledge, turretRoof } from './facades'
 import { colonnade, gallery, specialRoof } from './variants'
 
 export interface Batch {
@@ -221,15 +222,37 @@ export function buildVillage(town: Town, theme: ThemeName, setting: SettingName)
     const turned = quarter(tile.rot)
     const passage = kind === 'arch'
     const wallTop = levelY(passage ? level : top)
-    world('solid', 'plain', 0, 0, (wallTop - 1.4) / 2, 0, CELL, wallTop + 1.4, CELL)
+    // A house with room around it may change shape on its top floor: stepped back, jutting out, or an eight-sided turret.
+    const free = (kind === 'house' ? top - level >= 2 : kind === 'cap' && top >= 2) && [0, 1, 2, 3].every((d) => { const n = neighbour(c, d); return n < 0 || tops[n] <= top })
+    const abreast = [0, 1, 2, 3].filter((d) => { const n = neighbour(c, d); return n >= 0 && tops[n] === top }).length
+    const chance = makeRng(hash(seed, c, 71)), roll = chance()
+    // Only a floor with nothing beside it has room to jut out.
+    const form = !free || abreast > 2 ? null : roll < 0.24 ? 'inset' : roll < 0.44 ? (abreast ? null : 'jetty') : roll < 0.72 ? 'turret' : null
+    const wide = form === 'inset' ? 0.8 : form === 'jetty' ? 1.1 : form ? 0.96 : 1, upperY = levelY(top - 1)
+    const shrink = new THREE.Matrix4().makeScale(wide, 1, wide)
+    if (form) {
+      world('solid', 'plain', 0, 0, (upperY - 1.4) / 2, 0, CELL, upperY + 1.4, CELL)
+      world('solid', 'plain', 0, 0, (upperY + wallTop) / 2, 0, CELL * wide, wallTop - upperY, CELL * wide)
+    } else world('solid', 'plain', 0, 0, (wallTop - 1.4) / 2, 0, CELL, wallTop + 1.4, CELL)
 
     // The column: stone quay in the lake, then painted storeys.
     const quay = levelY(1), deep = sky ? 0.1 : 1.4
     world('box', city ? 'brick' : 'masonry', city ? '#c08a72' : STONE, 0, (quay - deep) / 2, 0, CELL, quay + deep, CELL)
     if (!city && !sky) world('plate', 'foam', '#d9f3ee', 0, 0.03, 0, 2.5, 1, 2.5)
-    if (level > 1) world('box', paint[0], paint[1], 0, (quay + origin.y) / 2, 0, CELL - 0.004, origin.y - quay, CELL - 0.004)
-    if (top > level && !passage) world('box', own[0], own[1], 0, (origin.y + levelY(top)) / 2, 0, CELL - 0.004, levelY(top) - origin.y, CELL - 0.004)
-    world('box', 'plain', city ? (modern ? CREAM : ktm.CARVED) : top > level ? trim : RAIL, 0, origin.y - 0.05, 0, CELL + 0.07, 0.1, CELL + 0.07)
+    const columnTop = form && kind === 'cap' ? upperY : origin.y
+    if (level > 1 && columnTop > quay) world('box', paint[0], paint[1], 0, (quay + columnTop) / 2, 0, CELL - 0.004, columnTop - quay, CELL - 0.004)
+    const upper = form && chance() < 0.55 ? pickOne(chance, city ? (modern ? ktm.BRICK : ktm.PAINTED) : [['plain', '#8a5a3a'], ['masonry', STONE], ['plaster', CREAM], ['plaster', '#b0503c']] as typeof WALLS) : kind === 'cap' ? paint : own
+    if ((top > level || form) && !passage) {
+      const mid = form ? upperY : levelY(top)
+      if (mid > origin.y) world('box', own[0], own[1], 0, (origin.y + mid) / 2, 0, CELL - 0.004, mid - origin.y, CELL - 0.004)
+      if (form) {
+        const w = form === 'turret' ? 2.08 : CELL * wide - 0.004
+        world(form === 'turret' ? 'drum' : 'box', upper[0], upper[1], 0, (upperY + levelY(top)) / 2, 0, w, levelY(top) - upperY, w)
+        if (form === 'jetty') brackets(world, upperY, city)
+        else ledge(world, upperY, city, trim)
+      }
+    }
+    if (form !== 'turret' || kind !== 'cap') { const w = (kind === 'cap' ? wide : 1) * CELL + 0.07; world('box', 'plain', city ? (modern ? CREAM : ktm.CARVED) : top > level ? trim : RAIL, 0, origin.y - 0.05, 0, w, 0.1, w) }
     for (let k = Math.max(2, lowest + 1); k < top; k++) if (k !== level)
       world('box', 'plain', city ? '#e6d6bd' : k % 2 ? trim : CREAM, 0, levelY(k) - 0.03, 0, CELL + 0.03, 0.06, CELL + 0.03)
     ghosts.push({ x: origin.x, y: origin.y + 0.5, z: origin.z, until: start })
@@ -237,13 +260,15 @@ export function buildVillage(town: Town, theme: ThemeName, setting: SettingName)
     // Windows, arches, lamps and balconies on every wall that shows.
     for (let dir = 0; dir < 4; dir++) {
       const n = neighbour(c, dir)
-      const facade = inFrame(new THREE.Matrix4().makeRotationY(Math.PI - (dir * Math.PI) / 2).setPosition(origin.x, 0, origin.z), base, start + 0.12)
+      const outward = new THREE.Matrix4().makeRotationY(Math.PI - (dir * Math.PI) / 2).setPosition(origin.x, 0, origin.z)
+      const plainWall = inFrame(outward, base, start + 0.12), upperWall = form ? inFrame(outward.clone().multiply(shrink), base, start + 0.16) : plainWall
+      const facade = plainWall
       const nTile = n < 0 ? null : TILES[cells[n]]
       const hidden = n < 0 ? 0 : tops[n]
       const roofed = nTile && [...HOUSES, 'chorten', ...(city ? ['cap'] : [])].includes(nTile.kind)
       const stairBelow = nTile?.edges[(dir + 2) % 4] === 'up'
       for (let k = hidden; k < top; k++) {
-        const y = k === 0 ? 0 : levelY(k)
+        const y = k === 0 ? 0 : levelY(k), facade = k === top - 1 ? upperWall : plainWall
         if (k === 0) {
           if (city) {
             if (n < 0 && !sky && rng() < 0.6) ktm.shopfront(facade, rng)
@@ -256,6 +281,12 @@ export function buildVillage(town: Town, theme: ThemeName, setting: SettingName)
         if (k === hidden && (roofed || stairBelow)) continue
         if (k === level && (tile.edges[dir] === 'door' || (passage && tile.edges[dir] === 'path'))) continue
         const r = rng()
+        const walk = k === hidden && !!nTile && ['yard', 'straight', 'corner', 'end'].includes(nTile.kind)
+        if (form === 'turret' && k === top - 1) { windowAt(facade, rng, 0, y + 0.62, 1, 0.38, 0.5, trim); continue }
+        if (!passage && (walk ? r > 0.62 : k > hidden && k > 1 && r > 0.72) && rng() < 0.75) {
+          dressWall({ part: facade, rng, y, city, trim, window: windowAt }, walk)
+          continue
+        }
         // Whole-width galleries on walls that look out over lower roofs
         if (k > hidden && k > 1 && !passage && rng() < 0.17) {
           if (modern && rng() < 0.6) colonnade(facade, y)
@@ -304,25 +335,29 @@ export function buildVillage(town: Town, theme: ThemeName, setting: SettingName)
 
     const face = (f: number) => inFrame(new THREE.Matrix4().makeRotationY((f * Math.PI) / 2 - (tile.rot * Math.PI) / 2).setPosition(origin), origin, start + 0.25)
 
+    // Roof parts follow the size of the floor beneath them.
+    const crown = form ? inFrame(new THREE.Matrix4().makeRotationY((-tile.rot * Math.PI) / 2).setPosition(origin).multiply(shrink), origin, start + 0.2) : turned
+    const crownFace = form ? (f: number) => inFrame(new THREE.Matrix4().makeRotationY((f * Math.PI) / 2 - (tile.rot * Math.PI) / 2).setPosition(origin).multiply(shrink), origin, start + 0.25) : face
     const special = (y: number, chance: number) => {
       if (rng() >= chance) return false
-      specialRoof({ part: turned, face, rng, y, wall: kind === 'cap' ? paint : own, trim, window: windowAt }, city)
+      specialRoof({ part: crown, face: crownFace, rng, y, wall: form ? upper : kind === 'cap' ? paint : own, trim, window: windowAt }, city)
       return true
     }
 
     switch (kind) {
       case 'cap':
-        if (special(0, 0.4)) break
+        if (form === 'turret') { turretRoof(crown, rng, 0, city); break }
+        if (special(0, 0.5)) break
         if (city) {
-          if (paint[0] === 'plaster' || rng() < 0.3) ktm.rooftop(turned, rng, 0, paint[1])
+          if (upper[0] === 'plaster' || rng() < 0.3) ktm.rooftop(crown, rng, 0, upper[1])
           else {
-            turned('gable', paint[0], paint[1], 0, 0, 0, 1.99, 0.6, 1.99)
-            ktm.tileRoof(turned, pickOne(rng, ktm.TILE_ROOFS), 0, 0.76)
+            crown('gable', upper[0], upper[1], 0, 0, 0, 1.99, 0.6, 1.99)
+            ktm.tileRoof(crown, pickOne(rng, ktm.TILE_ROOFS), 0, 0.76)
           }
-        } else if (rng() < 0.74) flat(turned, rng, 0)
+        } else if (rng() < 0.74) flat(crown, rng, 0)
         else {
-          turned('gable', paint[0], paint[1], 0, 0, 0, 1.99, 0.42, 1.99)
-          pitched(turned, rng, roofColor, 0, 0.5)
+          crown('gable', upper[0], upper[1], 0, 0, 0, 1.99, 0.42, 1.99)
+          pitched(crown, rng, roofColor, 0, 0.5)
         }
         break
       case 'landmark': {
@@ -385,17 +420,18 @@ export function buildVillage(town: Town, theme: ThemeName, setting: SettingName)
       case 'house': case 'longL': case 'longR': {
         if (kind !== 'longR') houses++
         const joinedL = kind === 'longR', joinedR = kind === 'longL'
-        if (kind === 'house' && special(roofY, 0.6)) { /* done */ }
-        else if (modern) ktm.rooftop(turned, rng, roofY, CREAM, joinedL, joinedR)
+        if (form === 'turret') turretRoof(crown, rng, roofY, city)
+        else if (kind === 'house' && special(roofY, 0.6)) { /* done */ }
+        else if (modern) ktm.rooftop(crown, rng, roofY, CREAM, joinedL, joinedR)
         else if (city) {
-          turned('gable', own[0], own[1], 0, roofY, 0, 1.99, 0.6, 1.99)
-          ktm.tileRoof(turned, pickOne(style, ktm.TILE_ROOFS), roofY, 0.76, joinedL, joinedR)
+          crown('gable', upper[0], upper[1], 0, roofY, 0, 1.99, 0.6, 1.99)
+          ktm.tileRoof(crown, pickOne(style, ktm.TILE_ROOFS), roofY, 0.76, joinedL, joinedR)
         } else if (style() < 0.68) {
-          flat(turned, rng, roofY, CELL, joinedL, joinedR)
+          flat(crown, rng, roofY, CELL, joinedL, joinedR)
           if (!joinedL) chimney(roofY + 0.05)
         } else {
-          turned('gable', own[0], own[1], 0, roofY, 0, 1.99, 0.46, 1.99)
-          pitched(turned, rng, roofColor, roofY, 0.54, joinedL, joinedR)
+          crown('gable', upper[0], upper[1], 0, roofY, 0, 1.99, 0.46, 1.99)
+          pitched(crown, rng, roofColor, roofY, 0.54, joinedL, joinedR)
         }
         doorAt(turned, rng, kind === 'house' ? -0.4 : 0, 0, 1, trim)
         windowAt(turned, rng, kind === 'house' ? 0.48 : 0.66, 0.62, 1, 0.3, 0.42, trim)

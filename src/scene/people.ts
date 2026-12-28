@@ -26,23 +26,27 @@ export const RIG = {
 } as const
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3()
+/** Smoothness of the shapes being built: 1 for the player, less for a crowd. */
+let smooth = 1
+const seg = (n: number, least = 4) => Math.max(least, Math.round(n * smooth))
 const ball = (x: number, y: number, z: number, w: number, h = w, d = w, rx = 0, rz = 0) =>
-  new THREE.SphereGeometry(0.5, 16, 12).applyMatrix4(M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, 0, rz)), S.set(w, h, d)))
+  new THREE.SphereGeometry(0.5, seg(16, 5), seg(12, 3)).applyMatrix4(M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, 0, rz)), S.set(w, h, d)))
 /** A limb from y0 down to y1, with its own radius at each end. */
 const limb = (x: number, y0: number, y1: number, r0: number, r1: number, x1 = x) => {
-  const pts: THREE.Vector2[] = [], len = y0 - y1
-  for (let i = 0; i <= 5; i++) pts.push(new THREE.Vector2(Math.cos((1 - i / 5) * Math.PI / 2 - Math.PI / 2 + Math.PI / 2) * r1 * (i ? 1 : 0.02), y1 - Math.sin((1 - i / 5) * Math.PI / 2) * r1))
-  for (let i = 0; i <= 5; i++) pts.push(new THREE.Vector2(Math.max(0.0005, Math.cos((i / 5) * Math.PI / 2) * r0), y0 + Math.sin((i / 5) * Math.PI / 2) * r0))
-  const g = new THREE.LatheGeometry(pts, 12)
+  const pts: THREE.Vector2[] = [], len = y0 - y1, N = seg(5, 1)
+  for (let i = 0; i <= N; i++) pts.push(new THREE.Vector2(Math.cos((1 - i / N) * Math.PI / 2 - Math.PI / 2 + Math.PI / 2) * r1 * (i ? 1 : 0.02), y1 - Math.sin((1 - i / N) * Math.PI / 2) * r1))
+  for (let i = 0; i <= N; i++) pts.push(new THREE.Vector2(Math.max(0.0005, Math.cos((i / N) * Math.PI / 2) * r0), y0 + Math.sin((i / N) * Math.PI / 2) * r0))
+  const g = new THREE.LatheGeometry(pts, seg(12))
   return g.applyMatrix4(M.makeShear(0, 0, (x - x1) / len, 0, 0, 0)).translate(x1 - (y1 * (x - x1)) / len, 0, 0)
 }
 const turned = (profile: [number, number][], depth: number, z = 0) =>
-  new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 20).scale(1, 1, depth).translate(0, 0, z)
+  new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg(20, 6)).scale(1, 1, depth).translate(0, 0, z)
 const slab = (x: number, y: number, z: number, w: number, h: number, d: number, rx = 0, rz = 0) =>
   new THREE.BoxGeometry(1, 1, 1).applyMatrix4(M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, 0, rz)), S.set(w, h, d)))
 
 /** Everything a person is made of. `long` gives an ankle-length dress and striped apron. */
-export function personPieces(long: boolean): BodyPiece[] {
+export function personPieces(long: boolean, detail = 1): BodyPiece[] {
+  smooth = detail
   const out: BodyPiece[] = []
   const add = (joint: number, color: Slot | string, g: THREE.BufferGeometry, lower = false, extra = 0) => out.push({ g, color, joint, lower, extra })
   const dark = '#2a1f22', cream = '#f2e8d6'
@@ -89,17 +93,17 @@ export function personPieces(long: boolean): BodyPiece[] {
   add(HEAD, 'skin', ball(0, 0.65, 0.081, 0.024, 0.03, 0.026))
   add(HEAD, '#8e3b36', slab(0, 0.618, 0.0725, 0.032, 0.007, 0.01))
   add(HEAD, dark, ball(0, 0.684, -0.016, 0.182, 0.166, 0.164))
-  const cap = new THREE.SphereGeometry(0.099, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.02, 0.96).translate(0, 0.69, -0.004)
+  const cap = new THREE.SphereGeometry(0.099, seg(20, 6), seg(10, 3), 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.02, 0.96).translate(0, 0.69, -0.004)
   add(HEAD, 'hat', cap, false, WOOL)
   add(HEAD, cream, turned([[0.092, 0.682], [0.105, 0.688], [0.105, 0.714], [0.094, 0.72]], 0.96, -0.004), false, WOOL)
   add(HEAD, '#efbe2e', ball(0, 0.8, -0.004, 0.044), false, WOOL)
   for (const s of [-1, 1]) add(HEAD, 'hat', ball(s * 0.09, 0.645, -0.006, 0.024, 0.09, 0.062, 0, s * 0.1), false, WOOL)
-  add(HEAD, 'hat', new THREE.CylinderGeometry(0.068, 0.089, 0.076, 20).scale(1, 1, 0.94).rotateZ(-0.1).translate(0.005, 0.755, -0.006), false, TOPI)
+  add(HEAD, 'hat', new THREE.CylinderGeometry(0.068, 0.089, 0.076, seg(20, 6)).scale(1, 1, 0.94).rotateZ(-0.1).translate(0.005, 0.755, -0.006), false, TOPI)
   add(HEAD, dark, ball(0, 0.71, -0.088, 0.078, 0.074, 0.07), false, BUN)
   add(HEAD, '#d43a2f', turned([[0.03, 0], [0.04, 0.005], [0.04, 0.014], [0.03, 0.018]], 1).rotateX(1.25).translate(0, 0.705, -0.07), false, BUN)
   // Woven basket carried on the back
   add(BODY, '#b98a4e', new THREE.CylinderGeometry(0.1, 0.064, 0.21, 14).translate(0, 0.475, -0.158), false, BASKET)
-  for (const y of [0.42, 0.475, 0.53, 0.575]) add(BODY, '#8f6434', new THREE.TorusGeometry(0.068 + (y - 0.37) * 0.17, 0.006, 5, 16).rotateX(Math.PI / 2).translate(0, y, -0.158), false, BASKET)
+  for (const y of [0.42, 0.475, 0.53, 0.575]) add(BODY, '#8f6434', new THREE.TorusGeometry(0.068 + (y - 0.37) * 0.17, 0.006, seg(5, 3), seg(16, 6)).rotateX(Math.PI / 2).translate(0, y, -0.158), false, BASKET)
   for (const [x, z, c] of [[-0.04, -0.14, '#6f8f4a'], [0.035, -0.13, '#86a354'], [0, -0.19, '#55793f']] as const) add(BODY, c, ball(x, 0.59, z, 0.09, 0.07, 0.09), false, BASKET)
   for (const s of [-1, 1]) add(BODY, '#6b4a2a', slab(s * 0.06, 0.53, 0.004, 0.016, 0.13, 0.155, 0.2), false, BASKET)
   // Umbrella, only up in the rain
@@ -122,8 +126,10 @@ const pivotOf = (joint: number): [number, number, number, number] => {
 }
 
 /** One geometry for a whole person, posed on the GPU. */
-export function crowdGeometry(long: boolean): THREE.BufferGeometry {
-  return mergeGeometries(personPieces(long).map((p) => {
+/** `far` leaves out buttons, eyes and other details too small to see from across a town. */
+export function crowdGeometry(long: boolean, far = false): THREE.BufferGeometry {
+  const pieces = personPieces(long, far ? 0.25 : 0.5).filter(({ g }) => { g.computeBoundingSphere(); return !far || g.boundingSphere!.radius > 0.03 })
+  return mergeGeometries(pieces.map((p) => {
     const g = strip(p.g), slot = SLOTS.indexOf(p.color as Slot)
     paint(g, slot < 0 ? p.color : '#ffffff')
     fill(g, 'aPivot', pivotOf(p.joint))

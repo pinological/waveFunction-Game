@@ -32,11 +32,15 @@ function Town({ sector, player, calm, first, taken, onTake }: TownProps) {
   const { spec, village, live, bells } = sector, [ox, , oz] = spec.at
   const built = useMemo(() => new Set<string>(), [sector])
   // A town wakes up in steps, one every few frames, so its arrival never stalls the game.
-  const [stage, setStage] = useState(first ? 3 : 0), wait = useRef(0)
+  const [stage, setStage] = useState(first ? 3 : 0), wait = useRef(0), woken = useRef(first)
+  if (stage > 1) woken.current = true
   const open = useMemo(() => (c: number) => built.has(patchKey(cellCentre(c % village.size, village.size), cellCentre(Math.floor(c / village.size), village.size))), [built, village])
   const edge = village.span + 26
   useFrame(() => {
-    if (stage >= 3 || Math.hypot(player.x - ox, player.z - oz) > edge || ++wait.current < 5) return
+    const away = Math.hypot(player.x - ox, player.z - oz)
+    // Left behind, a town keeps its houses but sends its people, bells and grass back to sleep.
+    if (away > edge + 14 && stage > 2) return setStage(0)
+    if (stage >= 3 || away > edge || ++wait.current < 5) return
     wait.current = 0
     setStage(stage + 1)
   })
@@ -44,7 +48,7 @@ function Town({ sector, player, calm, first, taken, onTake }: TownProps) {
     {village.island && <group position={spec.at}><IslandMesh island={village.island} /></group>}
     {stage > 0 && <Grass lawn={sector.lawn} at={spec.at} />}
     {!calm && <Undecided spots={village.ghosts} at={spec.at} built={built} keyOf={patchKey} />}
-    {stage > 1 && <LiveParts live={live} at={spec.at} built={built} reach={calm ? all : first ? home : away} onBuild={(x, z, d) => {
+    {(stage > 1 || woken.current) && <LiveParts live={live} at={spec.at} built={built} reach={calm ? all : first ? home : away} onBuild={(x, z, d) => {
       const i = Math.floor(x / 2 + village.size / 2), j = Math.floor(z / 2 + village.size / 2)
       if (d < 22) pop(village.levels[j * village.size + i] ?? 1, 1 - d / 26)
     }} />}

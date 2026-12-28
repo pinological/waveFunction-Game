@@ -12,6 +12,8 @@ A browser game: Wave Function Collapse builds Sherpa and Kathmandu towns, and yo
 - Day and night, clear, rain, storm and snow, puddles and settling snow, thunder and lightning
 - Volumetric clouds, instanced grass, villagers and animals
 - Touch controls and lighter graphics on phones, auto-rotate, cloth scarf
+- Hand lantern at night, carried by the player and lighting the way ahead
+- More building kinds: `variants.ts` has 18 special roofs, `facades.ts` has 8 wall treatments and three top-floor shapes (stepped back, jutting out, eight-sided turret)
 - Full screen button on the right edge, and the F key (`src/Fullscreen.tsx`)
 - Workflow that tests, builds and pushes `dist` to `gh-pages` on every push to `main`
 
@@ -39,7 +41,7 @@ When a name is chosen, change `<title>` in `index.html`, the heading in `README.
 npm install
 npm run dev                 # local site
 npm run dev -- --host       # also reachable from a phone on the same network
-npm test                    # 72 tests
+npm test                    # every test
 npm run build && npx vite preview --host   # the built version
 ```
 
@@ -64,7 +66,17 @@ Vite refuses to start a second dev server for the same project. Stop the first o
 - **Lightning is one soft swell, never a strobe,** and is off for reduced motion.
 - **Endless travel is Sky only.** Ground is a single town.
 
+## Keeping it fast
+
+Draw calls and crowds are what cost most, not houses. As you travel the game should stay near 1 million triangles and under about 250 draw calls a frame.
+- **Crowds:** each person is about 17,000 triangles at the player's quality, so villagers use a lighter body up close and a very simple one past 11 units. Anyone off screen or past 52 units is skipped (`Villagers.tsx`, checked by `people.test.ts`).
+- **Far towns:** once finished and 26 units away, a town swaps to a stand-in with only its larger pieces (`outline` in `LiveParts.tsx`). Its people, bells and grass go to sleep (`Town` in `World.tsx`).
+- **Mountains and grass** are cut into tiles, so three.js skips what is out of view.
+- `Warmup.tsx` hides its specks after a few frames. If they stay visible they cost about 35 draw calls.
+
 ## Things that will catch you out
+
+- The player's material takes only 14% of the lantern's light (`rig.ts`). At full strength it burns out the scarf and turns red trim pink.
 
 - Rain and snow are drawn inside `CloudPass`, after the clouds, or the clouds paint over them. That render must keep `autoClear` off.
 - Island meshes have no normals on purpose; they are flat shaded.
@@ -79,7 +91,9 @@ Vite refuses to start a second dev server for the same project. Stop the first o
 Checked on 2026-12-28 on Windows with an RTX 3060, in headless Chrome:
 - All tests passed locally and in the first GitHub run
 - The production build played, including crossing to a second town, at about 60 fps
-- That bridge run had no frame over 34 ms (64 before the speed work)
+- That bridge run had no frame over 34 ms (64 before the speed work), and the longest was 23 ms
+- Travelling through nine towns stayed between 0.7 and 1.4 million triangles; it used to climb to 4.5 million
+- Starting and stopping four times left memory and object counts unchanged
 - Touch controls worked with simulated touches, upright and sideways
 - Full screen went on and off by click, touch and F, and stayed on while playing
 

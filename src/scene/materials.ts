@@ -10,6 +10,8 @@ export const valley = { value: 0 }
 export const aloft = { value: 0 }
 
 /** Where the player is while playing, so the light, the horizon and the grass can follow. */
+/** The player's lantern: how dark it is, and where the light comes from while someone carries it. */
+export const lamp = { night: 0, held: false, at: new THREE.Vector3() }
 export const focus = { on: false, at: new THREE.Vector3(0, -999, 0) }
 
 /** What the weather has left on every outdoor surface: x wet, y snow lying. */
@@ -221,6 +223,9 @@ export const geometries = {
   trapezoid: trapezoid(),
   hip: hip(),
   archway: archway(),
+  /** Eight-sided wall and roof, with flat faces to the front, back and sides. */
+  drum: new THREE.CylinderGeometry(0.5, 0.5, 1, 8).rotateY(Math.PI / 8),
+  peak: new THREE.ConeGeometry(0.5, 1, 8).rotateY(Math.PI / 8),
   robe: new THREE.CylinderGeometry(0.3, 0.5, 1, 10),
   sphere: new THREE.SphereGeometry(0.5, 12, 8),
   foliage: new THREE.IcosahedronGeometry(0.5, 1),

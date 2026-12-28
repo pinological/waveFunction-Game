@@ -154,8 +154,90 @@ function roofGarden({ part, rng, y, wall }: Kit, city: boolean) {
   for (let i = 0; i < 14; i++) part('sphere', 'plain', i % 3 ? '#c2281f' : '#e06a2a', 0.45 + Math.cos(i * 2.4) * 0.07 * Math.sqrt(i), y + 0.1, 0.4 + Math.sin(i * 2.4) * 0.07 * Math.sqrt(i), 0.06, 0.035, 0.1, 0, i)
 }
 
-const HILL = [(k: Kit) => penthouse(k, false), (k: Kit) => awning(k, false), chapel, shingled, (k: Kit) => roofGarden(k, false)]
-const CITY = [(k: Kit) => penthouse(k, true), (k: Kit) => awning(k, true), twoRoofs, shikhara, belvedere, (k: Kit) => roofGarden(k, true)]
+/** Loft of drying hay under a thatched roof. */
+function hayLoft({ part, rng, y, wall }: Kit) {
+  terrace(part, y, '#9a8369', wall[1], CREAM)
+  for (const x of [-0.72, 0.72]) for (const z of [-0.72, 0.72]) part('box', 'plain', RAIL, x, y + 0.42, z, 0.08, 0.8, 0.08)
+  for (let i = 0; i < 9; i++) part('foliage', 'earth', pick(rng, ['#d8b35a', '#c99f48', '#e2c274']), -0.45 + (i % 3) * 0.45, y + 0.28 + (i % 2) * 0.13, -0.42 + Math.floor(i / 3) * 0.42, 0.56, 0.46, 0.5, 0, i)
+  hipRoof(part, 'roof', '#a98a52', y + 0.8, 2.12, 0.62)
+}
+/** Stone crown with battered walls and corner turrets, as on a fortress. */
+function crown({ part, face, rng, y, trim, window }: Kit) {
+  block(part, ['masonry', '#a39c94'], 0, y, 0, 1.6, 0.8, 1.6)
+  part('box', 'plain', MAROON, 0, y + 0.72, 0, 1.68, 0.2, 1.68)
+  part('box', 'earth', CREAM, 0, y + 0.85, 0, 1.84, 0.07, 1.84)
+  part('solid', 'plain', 0, 0, y + 0.85, 0, 1.84, 0.08, 1.84)
+  for (let f = 0; f < 4; f++) {
+    window(face(f), rng, 0, y + 0.36, 0.8, 0.3, 0.32, trim)
+    face(f)('box', 'plain', '#a39c94', 0.74, y + 0.99, 0.74, 0.3, 0.24, 0.3)
+    face(f)('box', 'earth', CREAM, 0.74, y + 1.13, 0.74, 0.36, 0.05, 0.36)
+    for (const x of [-0.3, 0.1]) face(f)('box', 'plain', '#a39c94', x, y + 0.96, 0.84, 0.2, 0.16, 0.1)
+  }
+}
+/** One great prayer wheel turning in an open pavilion. */
+function wheelHouse({ part, y }: Kit) {
+  terrace(part, y, '#9a8369', MAROON, CREAM)
+  for (const x of [-0.58, 0.58]) for (const z of [-0.58, 0.58]) part('box', 'plain', '#a8342a', x, y + 0.5, z, 0.1, 0.9, 0.1)
+  part('cylinder', 'gold', GOLD, 0, y + 0.5, 0, 0.62, 0.62, 0.62)
+  part('solid', 'plain', 0, 0, y + 0.5, 0, 0.5, 0.8, 0.5)
+  for (const h of [0.22, 0.5, 0.78]) part('cylinder', 'plain', h === 0.5 ? '#2f62a8' : '#a8342a', 0, y + h, 0, 0.66, 0.06, 0.66)
+  hipRoof(part, 'tiles', '#e2aa3c', y + 0.96, 1.72, 0.42)
+  spire(part, y + 1.38, 0.6)
+}
+/** Tall mast strung with flags to every corner. */
+function flagMast({ part, face, y }: Kit) {
+  terrace(part, y, '#9a8369', MAROON, CREAM)
+  part('cylinder', 'plain', RAIL, 0, y + 0.85, 0, 0.055, 1.7, 0.055)
+  part('box', 'masonry', '#b3aba2', 0, y + 0.14, 0, 0.5, 0.22, 0.5)
+  part('solid', 'plain', 0, 0, y + 0.14, 0, 0.5, 0.22, 0.5)
+  spire(part, y + 1.68, 0.5)
+  const cloth = ['#2f62c4', '#f1efe6', '#cf3329', '#2f8f4e', '#efbe2e']
+  for (let f = 0; f < 4; f++) for (let i = 0; i < 7; i++) {
+    const t = (i + 0.6) / 7.4
+    face(f)('quad', 'flag', cloth[(i + f) % 5], t * 0.92, y + 1.62 - t * 1.32 - Math.sin(t * Math.PI) * 0.12, t * 0.92, 0.17, 0.15, 0.17, 0, -Math.PI / 4)
+  }
+}
+/** Open rest house on carved posts, for sitting out the rain. */
+function pati({ part, face, rng, y }: Kit) {
+  terrace(part, y, '#b08a72', '#c08a72', '#c9b8a4')
+  for (const x of [-0.7, 0, 0.7]) for (const z of [-0.7, 0.7]) {
+    part('box', 'plain', CARVED, x, y + 0.5, z, 0.09, 0.9, 0.09)
+    part('box', 'plain', '#6a3f28', x, y + 0.9, z, 0.34, 0.08, 0.08)
+  }
+  part('box', 'plain', '#6a3f28', 0, y + 0.22, 0, 1.2, 0.07, 1.0)
+  for (let f = 0; f < 4; f += 2) face(f)('box', 'plain', CARVED, 0, y + 0.98, 0.72, 1.6, 0.1, 0.08)
+  hipRoof(part, 'tiles', pick(rng, TILE_ROOFS), y + 1.0, 2.2, 0.5)
+  spire(part, y + 1.5, 0.45)
+}
+/** Steep mansion roof with round attic windows. */
+function mansard({ part, face, rng, y, trim }: Kit) {
+  const tone = pick(rng, ['#6f7f8a', '#8a5a4e', '#5f7a72'])
+  part('box', 'plain', LIME, 0, y + 0.05, 0, 2.12, 0.1, 2.12)
+  for (let i = 0; i < 4; i++) block(part, ['tiles', tone], 0, y + 0.1 + i * 0.17, 0, 1.92 - i * 0.14, 0.17, 1.92 - i * 0.14)
+  part('box', 'plain', LIME, 0, y + 0.81, 0, 1.56, 0.07, 1.56)
+  for (let f = 0; f < 4; f++) {
+    face(f)('box', 'plain', LIME, 0, y + 0.36, 0.86, 0.52, 0.5, 0.3)
+    face(f)('disc', 'window', new THREE.Color(1, 0.6, 0.24), 0, y + 0.37, 1.014, 0.3, 0.3, 1)
+    face(f)('gable', 'plain', trim, 0, y + 0.61, 0.88, 0.6, 0.18, 0.34, 0, Math.PI / 2)
+    face(f)('cone', 'plain', LIME, 0.7, y + 0.95, 0.7, 0.1, 0.24, 0.1)
+  }
+}
+/** Water tank, solar panel and the week's washing. */
+function waterTank({ part, rng, y, wall }: Kit) {
+  terrace(part, y, '#b9aa9a', wall[1], CREAM)
+  for (const x of [-0.72, -0.24]) for (const z of [-0.72, -0.24]) part('box', 'plain', '#8d9aa3', x, y + 0.28, z, 0.05, 0.5, 0.05)
+  part('cylinder', 'plain', pick(rng, ['#2b2f3a', '#2f62a8', '#e8e4da']), -0.48, y + 0.82, -0.48, 0.66, 0.6, 0.66)
+  part('cone', 'plain', '#3a3f4a', -0.48, y + 1.18, -0.48, 0.66, 0.14, 0.66)
+  part('solid', 'plain', 0, -0.48, y + 0.6, -0.48, 0.6, 1.1, 0.6)
+  part('box', 'plain', '#22365e', 0.46, y + 0.38, -0.5, 0.7, 0.04, 0.5, 0.55)
+  part('box', 'plain', '#c9d2d8', 0.46, y + 0.355, -0.5, 0.75, 0.03, 0.55, 0.55)
+  for (const x of [-0.8, 0.8]) part('cylinder', 'plain', RAIL, x, y + 0.5, 0.5, 0.04, 0.95, 0.04)
+  part('box', 'plain', '#d8ccb8', 0, y + 0.92, 0.5, 1.6, 0.014, 0.014)
+  for (let i = 0; i < 6; i++) part('quad', 'flag', pick(rng, ['#c2283a', '#2f7d8a', '#efe6d2', '#d9722b', '#5a6fa8']), -0.62 + i * 0.25, y + 0.74, 0.5, 0.19, 0.33, 0.4)
+}
+
+const HILL = [(k: Kit) => penthouse(k, false), (k: Kit) => awning(k, false), chapel, shingled, (k: Kit) => roofGarden(k, false), hayLoft, crown, wheelHouse, flagMast]
+const CITY = [(k: Kit) => penthouse(k, true), (k: Kit) => awning(k, true), twoRoofs, shikhara, belvedere, (k: Kit) => roofGarden(k, true), pati, mansard, waterTank]
 /** Finish a building with one of several less common tops. */
 export const specialRoof = (kit: Kit, city: boolean) => pick(kit.rng, city ? CITY : HILL)(kit)
 

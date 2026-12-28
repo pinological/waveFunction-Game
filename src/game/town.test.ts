@@ -32,7 +32,12 @@ describe.each(TOWNS)('%s, %s, seed %i', (theme, setting, seed) => {
           moves.add(p.move)
           if (!p.climb && !world.free(p.x, p.y + 1e-4, p.z)) inside++
         }
-        if (falls === p.splashes && Math.hypot(p.x - x, p.y - y, p.z - z) < 1e-3) frozen++
+        // Leaning into a corner for a second is fine, so long as some direction leads out of it.
+        if (falls === p.splashes && Math.hypot(p.x - x, p.y - y, p.z - z) < 1e-3 && ![0, 1, 2, 3].some((d) => {
+          const q = { ...p, news: [] }
+          for (let f = 0; f < 30; f++) advance(q, { x: Math.sin(d * 1.571), z: Math.cos(d * 1.571), sprint: false, jump: false }, world, 1 / 60 + 1e-9)
+          return Math.hypot(q.x - p.x, q.z - p.z) > 0.2
+        })) frozen++
         expect(Number.isFinite(p.x + p.y + p.z)).toBe(true)
         expect(p.y).toBeGreaterThan(v.drop - 1)
         highest = Math.max(highest, p.y)

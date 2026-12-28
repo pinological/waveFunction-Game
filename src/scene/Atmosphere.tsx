@@ -6,7 +6,7 @@ import { makeRng } from '../wfc/random'
 import { Clouds, type CloudColors } from './Clouds'
 import type { Village } from './buildVillage'
 import { climate, HOURS, lampAt, lookAt, moonAt, preset, sunAt, tickClimate, type WeatherName } from './climate'
-import { aloft, clock, focus, ground, sheen, valley, windowGlow } from './materials'
+import { aloft, clock, focus, ground, lamp as torch, sheen, valley, windowGlow } from './materials'
 import { Precipitation } from './Precipitation'
 import { quality } from './quality'
 import { lightFor } from './themes'
@@ -260,10 +260,11 @@ export function Atmosphere({ time, village, weather, volumetric, calm }: { time:
     hemi.current.groundColor.copy(n.color.ground)
     // Streets are deep in shade, so lift them when you're down there.
     hemi.current.intensity = n.num.ambient * (focus.on ? (sky ? 1.45 : 2.5) : 1) + flash * 2.2
-    // A lantern for the player once it gets dark
+    // The player's lantern once it gets dark
     const night = Math.min(1, n.num.stars * 1.2) * (focus.on ? 1 : 0)
-    lantern.current.position.set(focus.at.x, focus.at.y + 0.75, focus.at.z)
-    lantern.current.intensity = night * 5
+    torch.night = night
+    if (torch.held) lantern.current.position.copy(torch.at)
+    lantern.current.intensity = torch.held ? night * 2.6 : 0
     windowGlow.value = n.num.glow
     const u = dome.uniforms
     u.uStars.value = n.num.stars
@@ -286,7 +287,7 @@ export function Atmosphere({ time, village, weather, volumetric, calm }: { time:
     <>
       <directionalLight ref={sun} castShadow shadow-mapSize={[quality.shadow, quality.shadow]} shadow-bias={-0.0004} shadow-normalBias={0.05} />
       <hemisphereLight ref={hemi} />
-      <pointLight ref={lantern} color="#ffb560" intensity={0} distance={9} decay={1.6} />
+      <pointLight ref={lantern} color="#ffb560" intensity={0} distance={11} decay={1.4} />
       <group ref={around}>
       <mesh material={dome} renderOrder={-10} frustumCulled={false}><sphereGeometry args={[900, 48, 32]} /></mesh>
       {sky ? <Clouds colors={sharedSky.colors} reach={reach} horizon={volumetric} /> : <primitive object={clouds} />}

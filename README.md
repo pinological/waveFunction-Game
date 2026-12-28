@@ -54,10 +54,10 @@ Each town has bells on rooftops the player can climb to (`src/game/goals.ts`).
 
 ## People, grass and clouds
 
-- `src/scene/people.ts` models a jointed person once. Villagers are posed on the GPU, one draw call per kind; the player uses the same body with full poses in `src/game/rig.ts`.
+- `src/scene/people.ts` models a jointed person once. Villagers are posed on the GPU, with a simpler body for anyone far away; the player uses the same body with full poses in `src/game/rig.ts`.
 - `src/scene/Grass.tsx` draws up to 110,000 blades per town in instanced tiles, thinned with distance, with wind and blades that part around you.
 - `src/scene/CloudPass.ts` ray-marches lit volumetric clouds at reduced size. Turning off Effects in Tune goes back to flat painted clouds.
-- `src/scene/variants.ts` holds the extra roofs, galleries and colonnades.
+- `src/scene/variants.ts` holds the extra roofs, galleries and colonnades, and `src/scene/facades.ts` the wall treatments and turrets.
 
 ## Publishing
 

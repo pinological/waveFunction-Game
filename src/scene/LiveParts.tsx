@@ -8,6 +8,37 @@ import { clock, focus, geometries, materials } from './materials'
 const GROW = 0.5
 const spring = (t: number) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2
 
+/**
+ * A stand-in for a finished town seen from afar: only pieces big enough to notice,
+ * in one plain material, so it takes a handful of draw calls instead of dozens.
+ */
+function outline(live: Live, bounds: THREE.Sphere) {
+  const group = new THREE.Group(), kinds = new Map<string, { m: number[]; c: number[] }>()
+  for (const part of live.parts) {
+    if (part.material === 'flag' || part.material === 'foam' || part.fine) continue
+    const key = `${part.geometry}|${part.material === 'window' ? 'window' : 'plain'}`, e = part.matrices
+    const list = kinds.get(key) ?? { m: [], c: [] }
+    for (let i = 0; i < part.delay.length; i++) {
+      const k = i * 16, size = [0, 4, 8].map((a) => Math.hypot(e[k + a], e[k + a + 1], e[k + a + 2])).sort((a, b) => b - a)
+      if (size[0] < 0.42 || size[1] < 0.18) continue
+      for (let j = 0; j < 16; j++) list.m.push(e[k + j])
+      for (let j = 0; j < 3; j++) list.c.push(part.colors[i * 3 + j])
+    }
+    if (list.m.length) kinds.set(key, list)
+  }
+  for (const [key, { m, c }] of kinds) {
+    const [g, kind] = key.split('|') as [keyof typeof geometries, 'plain' | 'window']
+    const mesh = new THREE.InstancedMesh(geometries[g], materials[kind], 0)
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(m), 16)
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c), 3)
+    mesh.count = m.length / 16
+    mesh.boundingSphere = bounds
+    mesh.matrixAutoUpdate = false
+    group.add(mesh)
+  }
+  return group
+}
+
 interface Props {
   live: Live
   at?: [number, number, number]
@@ -23,6 +54,9 @@ export function LiveParts({ live, at = [0, 0, 0], reach, built, onBuild }: Props
   const state = useMemo(() => {
     const mid = [live.x, live.z].map((v) => (v.length ? (Math.min(...v) + Math.max(...v)) / 2 : 0))
     const far = Math.max(1, ...live.x.map((x, i) => Math.hypot(x - mid[0], live.z[i] - mid[1])))
+    let low = Infinity, high = -Infinity
+    for (const { pivots, matrices } of live.parts) for (let i = 0; i < pivots.length / 3; i++) { low = Math.min(low, matrices[i * 16 + 13]); high = Math.max(high, matrices[i * 16 + 13]) }
+    const middle = (low + high) / 2, bounds = new THREE.Sphere(new THREE.Vector3(mid[0], Number.isFinite(middle) ? middle : 6, mid[1]), Math.hypot(far + 1.5, Number.isFinite(middle) ? (high - low) / 2 + 1.5 : 14))
     const parts = live.parts.map((part) => {
       const n = part.delay.length
       const mesh = new THREE.InstancedMesh(geometries[part.geometry], materials[part.material], n)
@@ -32,13 +66,13 @@ export function LiveParts({ live, at = [0, 0, 0], reach, built, onBuild }: Props
       mesh.castShadow = mesh.receiveShadow && !part.fine
       mesh.matrixAutoUpdate = false
       mesh.count = 0
-      // Fixed bounds: big enough for everything here, so distant towns can be skipped.
-      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(mid[0], 6, mid[1]), far + 14)
+      // Fixed bounds, close around the town, so it is skipped when out of view.
+      mesh.boundingSphere = bounds
       return { part, mesh }
     })
-    return { far, mid, parts, waiting: Array.from(live.x, (_, i) => i), moving: [] as { k: number; from: number; to: number; n: number; t: number }[], age: 0 }
+    return { far, mid, bounds, stand: null as THREE.Group | null, parts, waiting: Array.from(live.x, (_, i) => i), moving: [] as { k: number; from: number; to: number; n: number; t: number }[], age: 0 }
   }, [live])
-  useEffect(() => () => state.parts.forEach((p) => p.mesh.dispose()), [state])
+  useEffect(() => () => { state.parts.forEach((p) => p.mesh.dispose()); state.stand?.children.forEach((m) => (m as THREE.InstancedMesh).dispose()) }, [state])
   const group = useRef<THREE.Group>(null)
 
   useFrame((_, delta) => {
@@ -46,9 +80,13 @@ export function LiveParts({ live, at = [0, 0, 0], reach, built, onBuild }: Props
     state.age += dt
     const px = focus.at.x - at[0], pz = focus.at.z - at[2], near = reach(state.age)
     // Window bars and ropes are finer than a pixel on a town this far off.
-    const detail = Math.hypot(px - state.mid[0], pz - state.mid[1]) - state.far < 26
-    for (const { part, mesh } of parts) mesh.visible = mesh.count > 0 && (detail || !part.fine)
-    if (state.waiting.length) {
+    const gap = Math.hypot(px - state.mid[0], pz - state.mid[1]) - state.far, detail = gap < 22
+    // Swap to the stand-in once everything has landed; a little slack stops it flickering at the edge.
+    const simple = focus.on && !state.waiting.length && !state.moving.length && gap > (state.stand?.visible ? 22 : 26)
+    if (simple && !state.stand) group.current!.add((state.stand = outline(live, state.bounds)))
+    if (state.stand) state.stand.visible = simple
+    for (const { part, mesh } of parts) mesh.visible = !simple && mesh.count > 0 && (detail || !part.fine)
+    if (state.waiting.length && gap < near + 2) {
       let started = 0
       state.waiting = state.waiting.filter((i) => {
         const d = Math.hypot(live.x[i] - px, live.z[i] - pz)
@@ -125,11 +163,16 @@ export function Undecided({ spots, at, built, keyOf }: { spots: { x: number; y: 
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length), m = new THREE.Matrix4()
     spots.forEach((s, i) => mesh.setMatrixAt(i, m.makeScale(1.86, 1.2, 1.86).setPosition(s.x, s.y, s.z)))
     mesh.frustumCulled = false
-    return { mesh, gone, keys: spots.map((s) => keyOf(s.x, s.z)), left: spots.map((_, i) => i) }
+    return { mesh, gone, seen: -1, keys: spots.map((s) => keyOf(s.x, s.z)), left: spots.map((_, i) => i) }
   }, [spots, keyOf])
   useEffect(() => () => { state.mesh.geometry.dispose(); (state.mesh.material as THREE.Material).dispose(); state.mesh.dispose() }, [state])
   useFrame(() => {
+    // The outlines fade out by this distance anyway.
+    const away = Math.hypot(focus.at.x - at[0], focus.at.z - at[2])
+    if (state.left.length) state.mesh.visible = away < 125
     if (!state.left.length) { if (state.mesh.visible && clock.value > 0) state.mesh.visible = Array.from(state.gone.array).some((t) => clock.value - t < 0.5); return }
+    if (built.size === state.seen) return
+    state.seen = built.size
     const before = state.left.length
     state.left = state.left.filter((i) => { if (!built.has(state.keys[i])) return true; state.gone.setX(i, clock.value); return false })
     if (state.left.length !== before) state.gone.needsUpdate = true

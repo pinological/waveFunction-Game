@@ -20,9 +20,9 @@ const WEAR = {
   Kathmandu: { coat: ['#c2283a', '#d9722b', '#2f7d6a', '#7a3a86', '#e8dcc4', '#35598c'], legs: ['#e6dcc8', '#4a4650', '#7a6a58'], hat: ['#8c2f3a', '#b3332e', '#3a3044', '#c98a2a'] },
 }
 const cache = new Map<string, THREE.BufferGeometry>()
-const shape = (kind: Kind, theme: Village['theme']) => {
-  const key = kind === 'beast' ? theme : kind
-  if (!cache.has(key)) cache.set(key, kind === 'beast' ? beastGeometry(theme === 'Sherpa' ? YAK : COW) : crowdGeometry(kind === 'woman'))
+const shape = (kind: Kind, theme: Village['theme'], far: boolean) => {
+  const key = kind === 'beast' ? theme : kind + far
+  if (!cache.has(key)) cache.set(key, kind === 'beast' ? beastGeometry(theme === 'Sherpa' ? YAK : COW) : crowdGeometry(kind === 'woman', far))
   return cache.get(key)!
 }
 
@@ -44,6 +44,7 @@ function populate({ graph, seed, theme }: Village): Walker[] {
   })
 }
 
+const VIEW = new THREE.Frustum(), PV = new THREE.Matrix4(), SPOT = new THREE.Sphere(new THREE.Vector3(), 1.6)
 const UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0)
 
 /** People and animals on the lanes. `open` says which cells exist yet, while a town is being built. */
@@ -54,27 +55,34 @@ export function Villagers({ data, instant, at = [0, 0, 0], open }: { data: Villa
     if (!n) return []
     const rng = makeRng(hash(data.seed, 405, n)), one = (list: string[]) => new THREE.Color(list[Math.floor(rng() * list.length)]).getHex()
     const wear = WEAR[data.theme]
-    const geometry = shape(kind, data.theme).clone()
     const paint = new Float32Array(who.flatMap(() => (kind === 'beast' ? [one(data.theme === 'Sherpa' ? COAT : HIDE), 0, 0, 0] : [one(wear.coat), one(wear.legs), one(wear.hat), one(SKIN)])))
     const look = new Float32Array(who.flatMap((w) => [kind === 'woman' ? BUN : data.theme === 'Kathmandu' ? TOPI : rng() < 0.8 ? WOOL : TOPI, w.load ? 1 : 0, kind !== 'beast' && w.seed > 0.3 ? 1 : 0]))
-    const anim = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)
-    geometry.setAttribute('iPaint', new THREE.InstancedBufferAttribute(paint, 4))
-    geometry.setAttribute('iLook', new THREE.InstancedBufferAttribute(look, 3))
-    geometry.setAttribute('iAnim', anim)
-    const mesh = new THREE.InstancedMesh(geometry, crowdMaterial, n)
-    mesh.customDepthMaterial = crowdDepth
-    mesh.castShadow = mesh.receiveShadow = true
-    mesh.frustumCulled = false
-    return [{ mesh, who, anim }]
+    // A detailed body for people close by, and a simple one for everybody else.
+    const sizes = (kind === 'beast' ? [true] : [false, true]).map((far) => {
+      const geometry = shape(kind, data.theme, far).clone()
+      const buffer = (name: string, size: number) => {
+        const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage)
+        geometry.setAttribute(name, a)
+        return a
+      }
+      const mesh = new THREE.InstancedMesh(geometry, crowdMaterial, n), set = { mesh, paint: buffer('iPaint', 4), look: buffer('iLook', 3), anim: buffer('iAnim', 4) }
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      mesh.customDepthMaterial = crowdDepth
+      mesh.castShadow = mesh.receiveShadow = true
+      mesh.frustumCulled = false
+      mesh.count = 0
+      return set
+    })
+    return [{ who, paint, look, sizes }]
   }), [data, walkers])
   const age = useRef(0)
   useEffect(() => {
     age.current = instant ? data.duration : 0
-    return () => groups.forEach(({ mesh }) => { mesh.geometry.dispose(); mesh.dispose() })
+    return () => groups.forEach(({ sizes }) => sizes.forEach(({ mesh }) => { mesh.geometry.dispose(); mesh.dispose() }))
   }, [groups, data, instant])
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), tilt: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3() }), [])
 
-  useFrame((_, delta) => {
+  useFrame(({ camera }, delta) => {
     const dt = Math.min(delta, 0.1)
     age.current += dt
     const { size, levels, cells, graph, bridges } = data
@@ -82,10 +90,12 @@ export function Villagers({ data, instant, at = [0, 0, 0], open }: { data: Villa
     // Bad weather and the small hours send most people home.
     const indoors = Math.min(0.8, climate.now.rain * 0.55 + climate.now.snow * 0.2 + (lampAt(climate.hour).moon ? 0.5 : 0))
     const far = focus.on && Math.hypot(px, pz) > data.span + 34
-    for (const { mesh, who, anim } of groups) {
-      mesh.visible = !far
+    VIEW.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    const cx = camera.position.x - at[0], cy = camera.position.y - at[1], cz = camera.position.z - at[2]
+    for (const { who, paint, look, sizes } of groups) {
+      for (const { mesh } of sizes) { mesh.count = 0; mesh.visible = false }
       if (far) continue
-      who.forEach((w, n) => {
+      who.forEach((w, i) => {
         // They come outdoors once the houses around them stand.
         const out = (open ? open(w.from) && open(w.to) : age.current > data.duration - 1) && w.seed >= indoors * 0.9
         w.shown = Math.min(1, Math.max(0, w.shown + (out ? dt : -dt) * 2.5))
@@ -120,15 +130,26 @@ export function Villagers({ data, instant, at = [0, 0, 0], open }: { data: Villa
           const ahead = floorRise(cells[cell], lx + dx * 0.1, lz + dz * 0.1) - floorRise(cells[cell], lx - dx * 0.1, lz - dz * 0.1)
           w.pitch += (-Math.atan2(ahead, 0.2) * 0.85 - w.pitch) * Math.min(1, dt * 6)
         }
+        const away = Math.hypot(x - cx, y - cy, z - cz)
+        if (w.shown < 0.01 || (focus.on && away > 52)) return
+        // Out of view, with room for a shadow to fall into it.
+        SPOT.center.set(x + at[0], y + at[1] + 0.4, z + at[2])
+        if (!VIEW.intersectsSphere(SPOT)) return
+        const { mesh, ...to } = sizes[away < 11 ? 0 : sizes.length - 1], n = mesh.count++
         const s = Math.max(0.0001, w.shown * w.size * (w.kind === 'beast' ? 1.12 : 1))
         tmp.p.set(x, y + Math.abs(Math.cos(w.phase)) * 0.018 * w.stride, z)
         tmp.q.setFromAxisAngle(UP, w.heading).multiply(tmp.tilt.setFromAxisAngle(RIGHT, w.pitch))
         mesh.setMatrixAt(n, tmp.m.compose(tmp.p, tmp.q, tmp.s.setScalar(s)))
-        anim.setXYZW(n, w.phase, w.stride, w.greet, w.seed)
+        to.anim.setXYZW(n, w.phase, w.stride, w.greet, w.seed)
+        for (let k = 0; k < 4; k++) to.paint.array[n * 4 + k] = paint[i * 4 + k]
+        for (let k = 0; k < 3; k++) to.look.array[n * 3 + k] = look[i * 3 + k]
       })
-      mesh.instanceMatrix.needsUpdate = true
-      anim.needsUpdate = true
+      for (const { mesh, ...to } of sizes) {
+        mesh.visible = mesh.count > 0
+        if (!mesh.count) continue
+        mesh.instanceMatrix.needsUpdate = to.anim.needsUpdate = to.paint.needsUpdate = to.look.needsUpdate = true
+      }
     }
   })
-  return <>{groups.map(({ mesh }) => <primitive key={mesh.uuid} object={mesh} />)}</>
+  return <>{groups.flatMap(({ sizes }) => sizes.map(({ mesh }) => <primitive key={mesh.uuid} object={mesh} />))}</>
 }

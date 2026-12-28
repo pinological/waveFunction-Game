@@ -1,7 +1,7 @@
 import { makeRng } from '../wfc/random'
 
 /** Most blades one town may have. */
-const LIMIT = 110000, TILE = 8
+const LIMIT = 110000, TILE = 12
 export interface Lawn { x: number; y: number; z: number; r: number; count: number; root: Float32Array; look: Float32Array }
 
 /**

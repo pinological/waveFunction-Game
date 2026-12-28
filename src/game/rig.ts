@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { ARM_L, ARM_R, BODY, HEAD, jointGeometry, LEG_L, LEG_R, personPieces, RIG, SKIRT, WOOL } from '../scene/people'
+import { lamp } from '../scene/materials'
 import type { Player } from './physics'
 import { Scarf, type Bar } from './scarf'
 
@@ -22,8 +23,13 @@ const SHAPES: { on: Joint; a: [number, number, number]; b: [number, number, numb
   { on: 'head', a: [0, 0.69 - NECK, -0.004], b: [0, 0.7 - NECK, -0.004], r: 0.09 },
 ]
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })
+// The lantern is carried so close that at full strength it would burn out whoever holds it.
+material.onBeforeCompile = (sh) => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', THREE.ShaderChunk.lights_pars_begin.replace('light.color = pointLight.color;', 'light.color = pointLight.color * .14;'))
+}
+const glass = new THREE.MeshStandardMaterial({ color: '#ffcf87', emissive: '#ff9d3c', emissiveIntensity: 2.4 })
 const M = { hips: new THREE.Matrix4(), chest: new THREE.Matrix4(), head: new THREE.Matrix4() }
-const AIR = new THREE.Vector3(), ANCHOR = new THREE.Vector3(), ACROSS = new THREE.Vector3()
+const AIR = new THREE.Vector3(), ANCHOR = new THREE.Vector3(), ACROSS = new THREE.Vector3(), HAND = new THREE.Vector3()
 export { material as bodyMaterial }
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp
 
@@ -39,6 +45,7 @@ export class HeroRig {
   /** What the scarf rests against, in the character's own space. */
   readonly bars: Bar[] = SHAPES.map(({ r }) => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), r }))
   readonly wing = new THREE.Group()
+  private lantern = new THREE.Group()
   private pose: Pose = { drop: 0, lean: 0, twist: 0, tip: 0, head: 0, legs: [0, 0, 0, 0], arms: [0, 0, 0, 0], out: [0, 0], splay: 0 }
   private phase = 0
   private spin = 0
@@ -90,6 +97,15 @@ export class HeroRig {
       tint(new THREE.TorusGeometry(0.052, 0.02, 7, 16).rotateX(1.35).scale(1, 0.9, 1).translate(0, 0.592 - HIP_Y, 0.004), '#f6c62f'),
     ])!))
     this.root.add(this.scarf.mesh)
+    // Brass lantern hanging from the left hand
+    const flame = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.062, 8).translate(0, -0.085, 0), glass)
+    this.lantern.add(flame, solid(mergeGeometries([
+      tint(new THREE.CylinderGeometry(0.036, 0.036, 0.014, 8).translate(0, -0.122, 0), '#8a5f24'),
+      tint(new THREE.ConeGeometry(0.04, 0.032, 8).translate(0, -0.038, 0), '#8a5f24'),
+      tint(new THREE.TorusGeometry(0.02, 0.004, 5, 12).translate(0, -0.012, 0), '#5b3a2a'),
+      ...[0, 1, 2, 3].map((i) => tint(new THREE.CylinderGeometry(0.003, 0.003, 0.07, 4).translate(Math.cos(i * 1.571) * 0.031, -0.085, Math.sin(i * 1.571) * 0.031), '#5b3a2a')),
+    ])!))
+    this.root.add(this.lantern)
     // Prayer-flag glider: five striped panels curved over two spars
     const panels = ['#2f62c4', '#f1efe6', '#cf3329', '#2f8f4e', '#efbe2e'].flatMap((c, i) => {
       const a0 = (i / 5 - 0.5) * 1.5, sail = new THREE.CylinderGeometry(1.0, 1.0, 0.62, 5, 3, true, a0, 0.3)
@@ -217,6 +233,8 @@ export class HeroRig {
       fast = 26
     } else this.spin = 0
 
+    const holding = lamp.night > 0.15
+    if (holding && (p.move === 'idle' || p.move === 'run')) { q.arms[0] = -0.7 + s * A * 0.12; q.arms[1] = -0.75; q.out[0] = 0.28 }
     const o = this.pose, e = ease(fast)
     for (const key of ['drop', 'lean', 'twist', 'tip', 'head', 'splay'] as const) o[key] += (q[key] - o[key]) * e
     for (let i = 0; i < 4; i++) { o.legs[i] += (q.legs[i] - o.legs[i]) * e; o.arms[i] += (q.arms[i] - o.arms[i]) * e }
@@ -237,6 +255,18 @@ export class HeroRig {
     M.chest.multiplyMatrices(M.hips, this.chest.matrix)
     M.head.multiplyMatrices(M.chest, this.head.matrix)
     SHAPES.forEach((h, i) => { this.bars[i].a.set(...h.a).applyMatrix4(M[h.on]); this.bars[i].b.set(...h.b).applyMatrix4(M[h.on]) })
+    const [upper, fore] = this.arms
+    upper.updateMatrix()
+    fore.updateMatrix()
+    HAND.set(0, RIG.hand - RIG.elbow - 0.012, 0.01).applyMatrix4(fore.matrix).applyMatrix4(upper.matrix).applyMatrix4(M.chest)
+    this.lantern.position.copy(HAND)
+    this.lantern.rotation.set(Math.sin(time * 2.3) * 0.06 + s * A * 0.25, 0, Math.cos(time * 1.9) * 0.05)
+    this.lantern.visible = holding
+    this.lantern.scale.setScalar(Math.min(1, lamp.night * 1.6))
+    // Light the way a step ahead and a little above the flame, so the ground at your feet isn't scorched.
+    lamp.held = true
+    const ahead = HAND.z + 0.3
+    lamp.at.set(at.x + Math.cos(this.heading) * HAND.x + Math.sin(this.heading) * ahead, y + HAND.y + 0.3, at.z - Math.sin(this.heading) * HAND.x + Math.cos(this.heading) * ahead)
     const hs = Math.sin(this.heading), hc = Math.cos(this.heading)
     AIR.set(-(p.vx * hc - p.vz * hs), -p.vy * 0.7, -(p.vx * hs + p.vz * hc)).multiplyScalar(c ? 0.2 : 0.8)
     this.scarf.update(dt, ANCHOR.set(0.012, 0.609 - HIP_Y, -0.068).applyMatrix4(M.chest), ACROSS.set(1, 0, 0).transformDirection(M.chest), AIR, this.bars, time)
@@ -247,6 +277,7 @@ export class HeroRig {
   }
 
   dispose() {
+    lamp.held = false
     this.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose() })
   }
 }
