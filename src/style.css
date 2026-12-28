@@ -89,7 +89,7 @@ button { cursor: pointer; border: 0; background: none; }
 .zone.move { left: 0; width: 44%; }
 .zone.look { right: 0; width: 56%; }
 .pad button { touch-action: none; color: var(--ink); background: var(--panel); border: 1px solid var(--line); }
-.pad svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pad svg, .full svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .ring {
   position: absolute; left: calc(88px + env(safe-area-inset-left)); top: calc(100% - 104px - env(safe-area-inset-bottom)); width: 124px; height: 124px; margin: -62px 0 0 -62px;
   display: grid; place-items: center; border-radius: 50%; border: 2px solid rgb(255 255 255 / 0.45); background: rgb(64 44 62 / 0.28); opacity: 0.6; pointer-events: none;
@@ -105,3 +105,9 @@ button { cursor: pointer; border: 0; background: none; }
 .hud.touch strong, .hud.touch > span { min-width: 0; }
 .hud.touch .flow i { width: 48px; }
 @media (orientation: landscape) { .hud.touch { top: calc(10px + env(safe-area-inset-top)); } }
+
+.full {
+  position: fixed; right: calc(10px + env(safe-area-inset-right)); top: 50%; width: 44px; height: 44px; margin-top: -22px;
+  display: grid; place-items: center; padding: 0; border-radius: 14px; touch-action: manipulation; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+}
+.full:hover { background: rgb(96 70 92 / 0.95); }

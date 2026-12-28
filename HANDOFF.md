@@ -12,10 +12,11 @@ A browser game: Wave Function Collapse builds Sherpa and Kathmandu towns, and yo
 - Day and night, clear, rain, storm and snow, puddles and settling snow, thunder and lightning
 - Volumetric clouds, instanced grass, villagers and animals
 - Touch controls and lighter graphics on phones, auto-rotate, cloth scarf
+- Full screen button on the right edge, and the F key (`src/Fullscreen.tsx`)
 - Workflow that tests, builds and pushes `dist` to `gh-pages` on every push to `main`
 
 **In progress**
-- **Public link.** The build is on `gh-pages`, but GitHub Pages was still off at 09:33 UTC on 2026-12-28 (`has_pages: false`, link returns 404). See Next action.
+- **Public link.** The build is on `gh-pages`, but GitHub Pages was still off when last checked on 2026-12-28 (`has_pages: false`, link returns 404). See Next action.
 - **Name.** The owner wants something like "Wave Function Collabs". Suggested: *Wave Function Collabs: Nepal*. Not chosen yet, so the game still says "Nepal Towns".
 
 **Not started** (ideas offered to the owner, none agreed)
@@ -69,6 +70,7 @@ Vite refuses to start a second dev server for the same project. Stop the first o
 - Island meshes have no normals on purpose; they are flat shaded.
 - `Warmup.tsx` compiles materials early. Add new outdoor materials there or the game hitches when they first appear.
 - While playing, shadows update every other frame, and `autoUpdate` must be restored afterwards.
+- The full screen button hides itself where the browser doesn't allow it, such as on iPhones and inside some embedded pages. On a computer the mouse is captured while playing, so use F there. Esc leaves full screen and also stops playing.
 - Bell code is in `goals.ts` because `bells.ts` clashed with `Bells.tsx` on Windows.
 - `Precipitation.tsx`, `Effects.tsx` and `Grass.tsx` read `quality` once at load, so switching device type needs a reload.
 
@@ -79,6 +81,7 @@ Checked on 2026-12-28 on Windows with an RTX 3060, in headless Chrome:
 - The production build played, including crossing to a second town, at about 60 fps
 - That bridge run had no frame over 34 ms (64 before the speed work)
 - Touch controls worked with simulated touches, upright and sideways
+- Full screen went on and off by click, touch and F, and stayed on while playing
 
 **Not verified**
 - Speed and feel on a real phone. The owner confirmed that it opens and runs on theirs; the model and any problems are not recorded.

@@ -46,7 +46,7 @@ The rewrite rules follow the ideas of [MarkovJunior](https://github.com/mxgmn/Ma
 
 ## Playing
 
-W A S D moves, Shift sprints, Space jumps. Push into a wall in the air to run up it and climb; press Space again in the air and hold it to glide. Tap Space for a small hop, hold it for a full jump. V switches between third and first person, M mutes, Esc stops. Chaining moves fills **Flow**, which makes you faster.
+W A S D moves, Shift sprints, Space jumps. Push into a wall in the air to run up it and climb; press Space again in the air and hold it to glide. Tap Space for a small hop, hold it for a full jump. V switches between third and first person, F (or the button on the right edge) goes full screen, M mutes, Esc stops. Chaining moves fills **Flow**, which makes you faster.
 
 Your town rebuilds itself around you when you start (`src/scene/LiveParts.tsx`). In the Sky setting the world has no edge: neighbouring towns are solved in a background worker (`src/game/sector.worker.ts`), joined by rope bridges, and assembled as you approach. The same seed always gives the same world (`src/game/endless.ts`). On the Ground there is just your one town.
 

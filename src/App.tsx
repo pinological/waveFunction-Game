@@ -23,6 +23,7 @@ import { Valley } from './scene/Valley'
 import { Village } from './scene/Village'
 import { Villagers } from './scene/Villagers'
 import { Warmup } from './scene/Warmup'
+import { Fullscreen } from './Fullscreen'
 import { Menu, Options, Tool } from './Toolbar'
 import { CELL } from './wfc/terrain'
 import { SIZES, type SizeName } from './wfc/sizes'
@@ -211,6 +212,7 @@ export function App() {
         </nav>
         </>
       )}
+      <Fullscreen />
     </>
   )
 }
