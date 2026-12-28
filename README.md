@@ -1,5 +1,7 @@
 # Nepal Towns
 
+**[Play it in your browser](https://pinological.github.io/waveFunction-Game/)**, on a computer or a phone.
+
 A Sherpa village and a Kathmandu hill town, floating above the clouds or standing on the ground, laid out by Wave Function Collapse and drawn with React Three Fiber.
 
 ```
@@ -56,3 +58,7 @@ Each town has bells on rooftops the player can climb to (`src/game/goals.ts`).
 - `src/scene/Grass.tsx` draws up to 110,000 blades per town in instanced tiles, thinned with distance, with wind and blades that part around you.
 - `src/scene/CloudPass.ts` ray-marches lit volumetric clouds at reduced size. Turning off Effects in Tune goes back to flat painted clouds.
 - `src/scene/variants.ts` holds the extra roofs, galleries and colonnades.
+
+## Publishing
+
+Every push to `main` runs the tests, builds the game and puts it on the `gh-pages` branch, which GitHub Pages serves (`.github/workflows/pages.yml`).
